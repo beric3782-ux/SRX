@@ -126,6 +126,7 @@ include "src/StaleMoves.asm"
 // CHARACTER
 include "src/Character.asm"
 include "src/AI.asm"
+include "src/AI11.asm"
 include "src/VanillaLv10Attacks.asm"
 include "src/CharacterSelect.asm"
 include "src/CharacterSelectDebugMenu.asm"
