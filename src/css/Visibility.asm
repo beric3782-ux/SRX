@@ -1,9 +1,9 @@
 // @ Description
 // These constants must be defined for a menu item.
-define LABEL("Visibility")
+define LABEL("Appearance")
 constant VALUE_TYPE(CharacterSelectDebugMenu.value_type.STRING)
 constant MIN_VALUE(0)
-constant MAX_VALUE(3)
+constant MAX_VALUE(8)
 constant DEFAULT_VALUE(0)
 // bitmask: [vs] [1p] [training] [bonus1] [bonus2] [allstar]
 constant APPLIES_TO(0b111111)
@@ -20,6 +20,11 @@ dw string_default
 dw string_cloaked
 dw string_none
 dw string_dark
+dw string_void
+dw string_gray
+dw string_chrome
+dw string_gold
+dw string_neon
 
 // @ Description
 // Value labels
@@ -27,6 +32,11 @@ string_default:; String.insert("Default")
 string_cloaked:; String.insert("Cloaked")
 string_none:; String.insert("None")
 string_dark:; String.insert("Dark")
+string_void:; String.insert("Void 50%")
+string_gray:; String.insert("Gray Tint")
+string_chrome:; String.insert("Chrome Tint")
+string_gold:; String.insert("Gold Tint")
+string_neon:; String.insert("Neon Tint")
 
 // @ Description
 // Runs when the menu item value changes
@@ -50,8 +60,42 @@ scope onchange_handler: {
     beql    a2, t1, _end                    // if Dark, set override value to 0x000000FF
     addiu   t1, r0, 0x00FF                  // t1 = 0x000000FF
 
-    // if we're here, the value is Cloaked, and I don't know how to do that yet!
-    addiu   t1, r0, -0x00F0                 // t1 = 0xFFFFFF10
+    lli     t1, CharEnvColor.state.VOID
+    beql    a2, t1, _end                    // Void: black, 50% alpha
+    addiu   t1, r0, 0x0080
+
+    lli     t1, CharEnvColor.state.GRAY
+    beq     a2, t1, _gray
+    nop
+    lli     t1, CharEnvColor.state.CHROME
+    beq     a2, t1, _chrome
+    nop
+    lli     t1, CharEnvColor.state.GOLD
+    beq     a2, t1, _gold
+    nop
+    lli     t1, CharEnvColor.state.NEON
+    beq     a2, t1, _neon
+    nop
+
+    // Existing Cloaked appearance
+    addiu   t1, r0, -0x00F0
+    b       _end
+    nop
+
+    _gray:
+    li      t1, 0x808080FF
+    b       _end
+    nop
+    _chrome:
+    li      t1, 0xC0C0C0FF
+    b       _end
+    nop
+    _gold:
+    li      t1, 0xFFD700FF
+    b       _end
+    nop
+    _neon:
+    li      t1, 0x00FFFFFF
 
     _end:
     jr      ra
