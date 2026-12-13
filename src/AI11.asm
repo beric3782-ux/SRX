@@ -6,7 +6,7 @@ print "included AI11.asm\n"
 // @ Description
 // CPU level 11. A level 11 CPU is stored on the fighter as level 10, so every existing
 // level 10 behaviour applies unchanged, and a per port flag enables the extras below:
-//  - reactive shield / spot dodge against a nearby attack
+//  - reactive shield against a nearby attack
 //  - directed DI instead of level 10's random DI
 //  - per move preference weights
 // The numbers were tuned by playing level 11 against level 10 (see scripts/ai11).
@@ -23,9 +23,7 @@ scope AI11 {
     flags:
     db 0, 0, 0, 0                       // 1 if the fighter in this port is level 11
     guard_timer:
-    db 0, 0, 0, 0                       // frames left in the current shield/dodge
-    guard_type:
-    db 0, 0, 0, 0                       // 0 = shield, 1 = spot dodge
+    db 0, 0, 0, 0                       // frames left in the current shield
     last_threat:
     dw 0, 0, 0, 0                       // last opponent action we already reacted to
 
@@ -123,7 +121,7 @@ scope AI11 {
     }
 
     // @ Description
-    // Reactive shield / spot dodge. Called once per frame for each CPU.
+    // Reactive shield. Called once per frame for each CPU.
     // s0 = fighter struct
     scope defense_: {
         addiu   sp, sp,-0x0030
@@ -240,25 +238,13 @@ scope AI11 {
         beqz    t0, _end
         nop
 
-        jal     Global.get_random_int_  // v0 = 0-255
-        lli     a0, 256
-        OS.read_byte(params + PARAM.DODGE_CHANCE, t0)
-        sltu    t0, v0, t0              // t0 = 1 if spot dodge
-        li      t1, guard_type
-        addu    t1, t1, s1
-        sb      t0, 0x0000(t1)
         OS.read_byte(params + PARAM.GUARD_FRAMES, t0)
         beqz    t0, _end
         nop
         sb      t0, 0x0000(s2)
 
         _hold:
-        li      t1, guard_type
-        addu    t1, t1, s1
-        lbu     t1, 0x0000(t1)
         lli     a1, AI.ROUTINE.LV11_GUARD
-        bnel    t1, r0, pc() + 8
-        lli     a1, AI.ROUTINE.LV11_DODGE
         jal     0x80132758              // execute AI command
         or      a0, s0, r0
 

@@ -1,0 +1,131 @@
+diff --git a/bass/bass.cpp b/bass/bass.cpp
+index 1a7c215..f24ac4b 100644
+--- a/bass/bass.cpp
++++ b/bass/bass.cpp
+@@ -4,6 +4,38 @@
+ //project started: 2013-09-27
+ 
+ #include "bass.hpp"
++#include <dirent.h>
++#include <sys/stat.h>
++#include <strings.h>
++#include <string>
++//resolve a path written on a case-insensitive (Windows) filesystem
++static nall::string resolveCase(const nall::string& in) {
++  struct stat st;
++  if(stat((const char*)in, &st) == 0) return in;
++  std::string path((const char*)in), out;
++  size_t i = 0;
++  if(path.size() && path[0] == '/') { out = "/"; i = 1; }
++  while(i <= path.size()) {
++    size_t j = path.find('/', i);
++    if(j == std::string::npos) j = path.size();
++    std::string part = path.substr(i, j - i);
++    i = j + 1;
++    if(part.empty()) continue;
++    std::string cand = out + part;
++    if(stat(cand.c_str(), &st) != 0) {
++      DIR* d = opendir(out.empty() ? "." : out.c_str());
++      if(!d) return in;
++      bool found = false;
++      while(auto e = readdir(d)) if(!strcasecmp(e->d_name, part.c_str())) { cand = out + e->d_name; found = true; break; }
++      closedir(d);
++      if(!found) return in;
++    }
++    out = cand;
++    if(j < path.size()) out += "/";
++  }
++  return nall::string{out.c_str()};
++}
++
+ #include "core/core.cpp"
+ #include "arch/table/table.cpp"
+ 
+diff --git a/bass/core/assemble.cpp b/bass/core/assemble.cpp
+index 62b54f3..0b77e3a 100644
+--- a/bass/core/assemble.cpp
++++ b/bass/core/assemble.cpp
+@@ -69,7 +69,7 @@ bool Bass::assemble(const string& statement) {
+   //output "filename" [, create]
+   if(s.match("output ?*")) {
+     lstring p = s.ltrim<1>("output ").qsplit(",").strip();
+-    string filename = {filepath(), p.take(0).trim<1>("\"")};
++    string filename = resolveCase({filepath(), p.take(0).trim<1>("\"")});
+     if(filename != ".//dev/null") {
+       bool create = (p.size() && p(0) == "create");
+       target(filename, create);
+@@ -144,13 +144,59 @@ bool Bass::assemble(const string& statement) {
+     return true;
+   }
+ 
++  //read8|read16|read32 name, "filename", offset  (big-endian; matches the Smash Remix bass)
++  if(s.match("read8 ?*") || s.match("read16 ?*") || s.match("read32 ?*")) {
++    unsigned bytes = s.match("read8 ?*") ? 1 : s.match("read16 ?*") ? 2 : 4;
++    s.ltrim<1>(bytes == 1 ? "read8 " : bytes == 2 ? "read16 " : "read32 ");
++    lstring p = s.qsplit(",").strip();
++    if(p.size() == 2) {  //read back from the output file
++      string name = p(0);
++      unsigned at = evaluate(p(1));
++      int64_t value = 0;
++      if(phase == Phase::Write && targetFile.open()) {
++        unsigned saved = targetFile.offset();
++        targetFile.seek(at);
++        for(unsigned n = 0; n < bytes; n++) value = (value << 8) | (uint8_t)targetFile.read();
++        targetFile.seek(saved);
++      }
++      setConstant(name, value);
++      return true;
++    }
++    if(p.size() != 3) error("read expects name, filename, offset");
++    string name = p(0);
++    string filename = resolveCase({filepath(), p(1).trim<1>("\"")});
++    file fp;
++    if(!fp.open(filename, file::mode::read)) error("file not found: ", filename);
++    fp.seek(evaluate(p(2)));
++    int64_t value = 0;
++    for(unsigned n = 0; n < bytes; n++) value = (value << 8) | fp.read();
++    setConstant(name, value);
++    return true;
++  }
++
++  //export "filename", offset, length  (copy a range of the output into a file)
++  if(s.match("export ?*")) {
++    lstring p = s.ltrim<1>("export ").qsplit(",").strip();
++    if(p.size() != 3) error("export expects filename, offset, length");
++    if(phase != Phase::Write || !targetFile.open()) return true;
++    string filename = {filepath(), p(0).trim<1>("\"")};
++    unsigned at = evaluate(p(1)), length = evaluate(p(2));
++    file fp;
++    if(!fp.open(filename, file::mode::write)) error("cannot write: ", filename);
++    unsigned saved = targetFile.offset();
++    targetFile.seek(at);
++    while(length--) fp.write(targetFile.read());
++    targetFile.seek(saved);
++    return true;
++  }
++
+   //insert [name, ] filename [, offset] [, length]
+   if(s.match("insert ?*")) {
+     lstring p = s.ltrim<1>("insert ").qsplit(",").strip();
+     string name;
+     if(!p(0).match("\"*\"")) name = p.take(0);
+     if(!p(0).match("\"*\"")) error("missing filename");
+-    string filename = {filepath(), p.take(0).trim<1>("\"")};
++    string filename = resolveCase({filepath(), p.take(0).trim<1>("\"")});
+     file fp;
+     if(!fp.open(filename, file::mode::read)) error("file not found: ", filename);
+     unsigned offset = p.size() ? evaluate(p.take(0)) : 0;
+diff --git a/bass/core/core.cpp b/bass/core/core.cpp
+index 7c684f1..9158631 100644
+--- a/bass/core/core.cpp
++++ b/bass/core/core.cpp
+@@ -20,7 +20,8 @@ bool Bass::target(const string& filename, bool create) {
+   return true;
+ }
+ 
+-bool Bass::source(const string& filename) {
++bool Bass::source(const string& requested) {
++  string filename = resolveCase(requested);
+   if(!file::exists(filename)) {
+     print("warning: source file not found: ", filename, "\n");
+     return false;

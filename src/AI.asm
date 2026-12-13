@@ -1602,7 +1602,7 @@ scope AI {
     END();
     add_cpu_input_routine(SHORT_HOP_TOWARDS)
 
-    // level 11 shield, spot dodge and release
+    // level 11 shield and release
     LV11_GUARD:
     UNPRESS_A(); UNPRESS_B()
     dh 0xA000                       // reset stick x
@@ -1610,14 +1610,6 @@ scope AI {
     PRESS_Z()
     END();
     add_cpu_input_routine(LV11_GUARD)
-
-    LV11_DODGE:
-    UNPRESS_A(); UNPRESS_B()
-    dh 0xA000                       // reset stick x
-    PRESS_Z()
-    STICK_Y(0xB0)                   // tap down while shielding
-    END();
-    add_cpu_input_routine(LV11_DODGE)
 
     LV11_GUARD_END:
     dh 0xA000
@@ -3904,7 +3896,7 @@ scope AI {
                 _end:
             }
 
-            // level 11 shield / spot dodge
+            // level 11 reactive shield
             jal AI11.defense_
             nop
 
