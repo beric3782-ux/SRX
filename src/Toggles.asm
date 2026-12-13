@@ -1556,6 +1556,8 @@ scope Toggles {
     OS.align(4)
     num_11:; db "11", 0x00
     OS.align(4)
+    num_rem:; db "REM", 0x00
+    OS.align(4)
 
     string_table_cpu_levels:
     dw default
@@ -1570,6 +1572,7 @@ scope Toggles {
     dw num_9
     dw num_10
     dw num_11
+    dw num_rem
 
 
     string_table_screenshake:
@@ -2403,7 +2406,7 @@ scope Toggles {
     entry_disable_aa:;                  entry_bool("Disable Anti-Aliasing", OS.FALSE, OS.FALSE, OS.FALSE, OS.FALSE, entry_full_results)
     entry_full_results:;                entry_bool("Always Show Full Results", OS.TRUE, OS.TRUE, OS.TRUE, OS.TRUE, entry_skip_start_cheer)
     entry_skip_start_cheer:;            entry("Skip Start Cheer", Menu.type.INT, 0, 0, 0, 0, 0, 2, OS.NULL, string_table_skip_start_cheer, OS.NULL, entry_default_cpu_level)
-    entry_default_cpu_level:;           entry("Default CPU LVL (V.S.)", Menu.type.INT, 0, 11, 0, 0, 0, 11, set_cpu_level, string_table_cpu_levels, OS.NULL, entry_puff_sing_anim)
+    entry_default_cpu_level:;           entry("Default CPU LVL (V.S.)", Menu.type.INT, 0, 12, 0, 0, 0, 12, set_cpu_level, string_table_cpu_levels, OS.NULL, entry_puff_sing_anim)
     entry_puff_sing_anim:;              entry_bool("Jigglypuff Sing GFX Anims", OS.FALSE, OS.FALSE, OS.FALSE, OS.FALSE, entry_l_random_char)
     entry_l_random_char:;               entry_bool("'L' Selects Random Character", OS.FALSE, OS.FALSE, OS.FALSE, OS.FALSE, entry_dpad_css_control)
     entry_dpad_css_control:;            entry_bool("Dpad CSS Cursor Control", OS.FALSE, OS.FALSE, OS.FALSE, OS.FALSE, entry_pk_thunder_reflect_crash_fix)

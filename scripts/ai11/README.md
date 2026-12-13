@@ -43,3 +43,20 @@ Run from this folder:
 
 Each generation is 192 matches (about 7 minutes on 2 cores).
 Delete `ckpt.json` (or `ckpt_off.json`) to start over.
+
+## CPU level 12 ("REM", Remorseless)
+Code: `src/REM.asm`. A level 12 CPU is stored on the fighter as level 10 with flag 2, so it
+keeps everything level 10 and 11 do (except level 11's reactive shield, which its own
+dodging replaces), plus:
+
+- dodging: shields attacks and projectiles, backs out of range when there is room, and jumps
+  away from grabs
+- taunting after it KOs an opponent
+- "double speed": on the ground the waits in its input scripts tick twice per frame, and its
+  own checks run every frame instead of only between scripts. The game itself still reads
+  inputs at 60 per second.
+- "no cooldown": normal attacks and aerials are cut as soon as no hit is left in them, and
+  aerial landing lag is skipped. Specials, grabs and throws are unchanged.
+
+Rolling and drifting away in the air are written but switched off (`Rem.options`): in test
+matches they got REM hit more. `test_rem.py` plays REM against levels 10 and 11.

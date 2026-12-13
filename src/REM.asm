@@ -6,7 +6,7 @@ print "included REM.asm\n"
 // @ Description
 // CPU level 12, "REM" (Remorseless). Stored on the fighter as level 10 with AI11.flags = 2,
 // so it has every level 10 and level 11 behaviour, plus:
-//  - evasion: rolls, shields, runs or jumps away from attacks, grabs and projectiles
+//  - evasion: shields or runs away from attacks, grabs and projectiles
 //  - taunts after an opponent is KO'd
 //  - double speed input scripts on the ground (waits tick twice per frame)
 //  - no attack cooldown: normal attacks and aerials end as soon as no hit is left in them,
@@ -22,6 +22,22 @@ scope Rem {
     constant WEAPON_LIST(0x80046704)    // gGCCommonLinks[5], projectile objects
     constant WAIT_SET_STATUS(0x8013E1C8)
     constant FALL_SET_STATUS(0x8013F9E0)
+
+    // feature switches (the test scripts turn them off one at a time). ROLL and DRIFT are
+    // written but off: in test matches they got REM hit more than shielding did.
+    constant EVADE(1)
+    constant TAUNT(2)
+    constant SPEED(4)
+    constant CANCEL(8)
+    constant RUN(16)                    // run out of range
+    constant ROLL(32)
+    constant SHIELD(64)
+    constant DRIFT(128)                 // air drift away
+    options:
+    db EVADE | TAUNT | SPEED | CANCEL | RUN | SHIELD
+    OS.align(4)
+    evade_range:
+    float32 500                         // only dodge threats this close
 
     // per port state
     busy:
@@ -46,6 +62,9 @@ scope Rem {
     dw 0, 0, 0, 0                       // attacks cut short
     dw 0, 0, 0, 0                       // taunts
     dw 0, 0, 0, 0                       // extra input ticks
+    dw 0, 0, 0, 0                       // rolls
+    dw 0, 0, 0, 0                       // run aways
+    dw 0, 0, 0, 0                       // jumps
 
     // @ Description
     // Adds 1 to a counter. Uses t8 and t9.
@@ -56,6 +75,16 @@ scope Rem {
         lw      t9, 0x0000(t8)
         addiu   t9, t9, 1
         sw      t9, 0x0000(t8)
+    }
+
+    // @ Description
+    // Branches to target if a feature is switched off. Uses t8.
+    macro unless(feature, target) {
+        li      t8, Rem.options
+        lbu     t8, 0x0000(t8)
+        andi    t8, t8, {feature}
+        beqz    t8, {target}
+        nop
     }
 
     // @ Description
@@ -261,10 +290,26 @@ scope Rem {
         lw      t1, 0x0078(s5)          // their position
         lwc1    f4, 0x0000(t0)
         lwc1    f0, 0x0000(t1)
-        sub.s   f4, f4, f0
-        abs.s   f4, f4                  // x distance
-        lui     t2, 0x443B              // 748.0
+        sub.s   f4, f4, f0              // from them to me
+        lw      t2, 0x0044(s5)          // their facing direction
         mtc1    t2, f6
+        cvt.s.w f6, f6
+        mul.s   f6, f6, f4              // negative if I'm behind them
+        abs.s   f4, f4                  // x distance
+        mtc1    r0, f8
+        c.lt.s  f6, f8
+        nop
+        bc1f    _facing_me
+        nop
+        lui     t2, 0x4396              // 300.0
+        mtc1    t2, f6
+        c.le.s  f4, f6
+        nop
+        bc1f    _next_fighter
+        nop
+        _facing_me:
+        li      t2, evade_range
+        lwc1    f6, 0x0000(t2)
         c.le.s  f4, f6
         nop
         bc1f    _next_fighter
@@ -348,8 +393,29 @@ scope Rem {
     }
 
     // @ Description
-    // Everything REM does beyond level 11. Called once per frame for each CPU, before
-    // AI11.defense_ and AI11.offense_.
+    // Replaces ftComputerProcessAll's call to ftComputerUpdateInputs, which every CPU reaches
+    // every frame. (The level 11 hook in AI.asm only runs when an input script has finished.)
+    // REM acts here so that it reacts on any frame and has the last word on this frame's inputs.
+    // s0 = fighter struct
+    scope every_frame_: {
+        OS.patch_start(0xB52CC, 0x8013A88C)
+        jal     every_frame_
+        or      a0, s0, r0
+        OS.patch_end()
+
+        addiu   sp, sp,-0x0018
+        sw      ra, 0x0014(sp)
+        jal     update_
+        nop
+        jal     0x80131C68              // original: ftComputerUpdateInputs(fp)
+        or      a0, s0, r0
+        lw      ra, 0x0014(sp)
+        jr      ra
+        addiu   sp, sp, 0x0018
+    }
+
+    // @ Description
+    // Everything REM does beyond level 11.
     // s0 = fighter struct
     scope update_: {
         addiu   sp, sp,-0x0060
@@ -421,6 +487,7 @@ scope Rem {
         set_port(dead_seen, s2)
 
         // ---- no attack cooldown ----
+        unless(Rem.CANCEL, _evade)
         lw      s2, 0x0024(s0)          // s2 = action
         addiu   t0, s2, -Action.LandingAirN
         sltiu   t0, t0, Action.LandingAirX - Action.LandingAirN + 1
@@ -525,6 +592,7 @@ scope Rem {
         nop
 
         _look:
+        unless(Rem.EVADE, _safe)
         jal     find_threat_
         nop
         sw      v0, 0x0024(sp)
@@ -548,6 +616,7 @@ scope Rem {
         nop
 
         // airborne over the stage: drift away
+        unless(Rem.DRIFT, _end)
         lw      t0, 0x00EC(s0)          // floor line below, -1 offstage
         bltz    t0, _end
         nop
@@ -624,6 +693,7 @@ scope Rem {
         nop
 
         // grab: shields don't help, so roll or jump
+        unless(Rem.ROLL, _jump)
         lui     t1, 0x43FA              // 500.0
         mtc1    t1, f6
         lwc1    f4, 0x0030(sp)
@@ -654,6 +724,7 @@ scope Rem {
         bc1f    _shield
         nop
         // far enough to just run out of range
+        unless(Rem.RUN, _shield)
         lw      t0, 0x002C(sp)
         lli     a1, AI.ROUTINE.STICK_LEFT
         beqz    t0, pc() + 12
@@ -661,7 +732,7 @@ scope Rem {
         lli     a1, AI.ROUTINE.STICK_RIGHT
         jal     0x80132758              // execute AI command
         or      a0, s0, r0
-        count(0)
+        count(6)
         b       _took_action
         nop
 
@@ -696,6 +767,11 @@ scope Rem {
         lw      t0, 0x002C(sp)
 
         _roll:
+        lw      t1, 0x0024(s0)
+        lli     t2, Action.ShieldStun
+        beq     t1, t2, _shield         // can't roll while the shield is being hit
+        nop
+        unless(Rem.ROLL, _shield)
         lli     a1, AI.ROUTINE.REM_ROLL_LEFT
         beqz    t0, pc() + 12
         nop
@@ -705,7 +781,7 @@ scope Rem {
         lli     t0, 10
         set_port(hold, t0)
         set_port(guarding, r0)
-        count(0)
+        count(5)
         b       _took_action
         nop
 
@@ -714,11 +790,12 @@ scope Rem {
         lli     t0, 12
         set_port(hold, t0)
         set_port(guarding, r0)
-        count(0)
+        count(7)
         b       _took_action
         nop
 
         _shield:
+        unless(Rem.SHIELD, _end)
         lw      t0, 0x0034(s0)          // shield health
         slti    t0, t0, 16
         bnez    t0, _jump               // about to break
@@ -747,13 +824,16 @@ scope Rem {
         nop
 
         _taunt:
+        unless(Rem.TAUNT, _no_taunt)
         lw      t0, 0x014C(s0)
         bnez    t0, _end
+        nop
+        jal     AI11.offense_           // punish / edge guard, every frame for REM
         nop
         li      t0, taunt_pending
         addu    t0, t0, s1
         lbu     t0, 0x0000(t0)
-        beqz    t0, _speed
+        beqz    t0, _no_taunt
         nop
         lw      t0, 0x0024(s0)
         addiu   t1, t0, -Action.Dash
@@ -777,7 +857,8 @@ scope Rem {
         nop
 
         // ---- double speed: tick input script waits twice ----
-        _speed:
+        _no_taunt:
+        unless(Rem.SPEED, _end)
         lbu     t0, 0x01CC + 0x07(s0)   // frames until the next input
         sltiu   t1, t0, 2
         bnez    t1, _end                // never skip a 1 frame step

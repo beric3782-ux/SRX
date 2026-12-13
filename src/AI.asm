@@ -3960,8 +3960,6 @@ scope AI {
             }
 
             // level 11 reactive shield
-            jal Rem.update_                  // level 12 (REM)
-            nop
             jal AI11.defense_
             nop
 
@@ -6954,7 +6952,7 @@ scope AI {
                 beqzl   t0, _end           // if Human, then this is Handicap
                 lli     t0, 0x0028         // t0 = 40 = max Handicap value
 
-                lli     t0, 0x000B         // t0 = 11 = max CPU Level value
+                lli     t0, 0x000C         // t0 = 12 (REM) = max CPU Level value
 
                 _end:
                 jr      ra
@@ -6987,7 +6985,7 @@ scope AI {
                 beqzl   t7, _end           // if Human, then this is Handicap
                 lli     at, 0x0028         // at = 40 = max Handicap value
 
-                lli     at, 0x000B         // at = 11 = max CPU Level value
+                lli     at, 0x000C         // at = 12 (REM) = max CPU Level value
 
                 _end:
                 jr      ra
@@ -7017,11 +7015,33 @@ scope AI {
                 lw      at, 0x0028(sp)      // at = CSS panel struct
                 lw      at, 0x0084(at)      // at = type (0 = HMN, 1 = CPU)
                 beqz    at, _handicap       // if Human, then this is Handicap
+                lli     at, 0x000C          // at = 12
+                beq     t6, at, _render_rem // level 12 is drawn as "REM"
                 addiu   at, t6, -0x000A     // at = 0 or 1 if level 10 or 11
                 sltiu   at, at, 0x0002
                 bnel    at, r0, pc() + 8    // if level 10 or 11...
                 lw      t9, 0x003C(sp)      // ...then set the offset to be for "1"
                 _render_number_return:
+                jr      ra
+                lw      a0, 0x0034(sp)      // original line 2 - a0 = CPU level object
+
+                _render_rem:
+                // Level 12 is drawn with letters from the custom font. The original code
+                // makes the first image from t9 + t1, so hand it the "R" here.
+                addiu   sp, sp, -0x0030     // allocate stack space
+                sw      ra, 0x0024(sp)      // save ra
+                // (loading a file which is already loaded returns it without using more memory)
+                Render.load_file(File.CUSTOM_FONT, Render.font_file_address)
+                lw      ra, 0x0024(sp)      // restore ra
+                addiu   sp, sp, 0x0030      // deallocate stack space
+                li      at, Render.font_file_address
+                lw      t9, 0x0000(at)      // t9 = font file address
+                li      at, Render.character_offsets_custom + (8 * ('R' - 0x20))
+                lw      at, 0x0004(at)      // at = offset of "R" image footer
+                addu    t9, t9, at          // t9 = "R" image footer address
+                lui     t1, 0x8014
+                lw      t1, 0xC4A4(t1)      // t1 = file 0x0 address
+                subu    t9, t9, t1          // t9 = offset from file 0x0, as the original code expects
                 jr      ra
                 lw      a0, 0x0034(sp)      // original line 2 - a0 = CPU level object
 
@@ -7138,6 +7158,8 @@ scope AI {
 
                 _render_0:
                 lw      t6, 0x002C(sp)      // t6 = CPU level
+                lli     at, 0x000C          // at = 12
+                beq     t6, at, _finish_rem // if REM, add the "E" and "M"
                 addiu   at, t6, -0x000A     // at = 0 or 1 if level 10 or 11
                 sltiu   at, at, 0x0002
                 beqz    at, _end            // if not a two digit level, skip
@@ -7168,6 +7190,78 @@ scope AI {
                 swc1    f4, 0x0058(v0)      // set x position
 
                 _end:
+                jr      ra
+                nop
+
+                _finish_rem:
+                // v0 = "R" image struct
+                lw      t0, 0x0028(sp)      // t0 = CSS panel struct
+                lw      t0, 0x0084(t0)      // t0 = type (0 = HMN, 1 = CPU)
+                beqz    t0, _end            // handicap 12 is an icon, not "REM"
+                nop
+                sw      ra, 0x005C(sp)      // save ra
+                sw      v0, 0x0058(sp)      // save "R" image struct
+
+                // the three letters are slightly smaller than the numbers so they fit the panel
+                li      t0, 0x3F4CCCCD      // t0 = 0.8
+                sw      t0, 0x0018(v0)      // set X scale
+                sw      t0, 0x001C(v0)      // set Y scale
+                lli     t0, 0x0201
+                sh      t0, 0x0024(v0)      // set image flags
+                lui     t0, 0x3F80          // t0 = 1.0
+                mtc1    t0, f4
+                lwc1    f6, 0x0058(v0)      // f6 = x position of a number
+                sub.s   f6, f6, f4          // start slightly further left
+                swc1    f6, 0x0058(v0)      // set x position
+                lui     t0, 0x4349          // t0 = 201.0
+                sw      t0, 0x005C(v0)      // set y position
+
+                evaluate letter_E('E' - 0x20)
+                lli     t0, {letter_E}
+                lui     t1, 0x40CD          // t1 = 6.4 = width of "R" plus padding, scaled
+                jal     _append_letter
+                nop
+                evaluate letter_M('M' - 0x20)
+                lli     t0, {letter_M}
+                lui     t1, 0x414D          // t1 = 12.8
+                jal     _append_letter
+                nop
+
+                lw      ra, 0x005C(sp)      // restore ra
+                jr      ra
+                nop
+
+                // t0 = character index (ASCII - 0x20), t1 = x offset from "R" (float)
+                _append_letter:
+                sw      ra, 0x0054(sp)      // save ra
+                sw      t1, 0x0050(sp)      // save x offset
+                li      a1, Render.character_offsets_custom
+                sll     t0, t0, 0x0003      // t0 = offset in table
+                addu    a1, a1, t0
+                lw      a1, 0x0004(a1)      // a1 = offset of image footer in font file
+                li      t0, Render.font_file_address
+                lw      t0, 0x0000(t0)      // t0 = font file address
+                addu    a1, a1, t0          // a1 = image footer address
+                lw      a0, 0x0034(sp)      // a0 = CPU level object
+                jal     Render.TEXTURE_INIT_
+                addiu   sp, sp, -0x0030     // allocate stack space for TEXTURE_INIT_
+                addiu   sp, sp, 0x0030      // restore stack space
+
+                lw      t0, 0x0058(sp)      // t0 = "R" image struct
+                lw      t1, 0x0028(t0)
+                sw      t1, 0x0028(v0)      // same color as "R"
+                lw      t1, 0x0018(t0)
+                sw      t1, 0x0018(v0)      // same X scale
+                sw      t1, 0x001C(v0)      // same Y scale
+                lh      t1, 0x0024(t0)
+                sh      t1, 0x0024(v0)      // same flags
+                lw      t1, 0x005C(t0)
+                sw      t1, 0x005C(v0)      // same y position
+                lwc1    f6, 0x0058(t0)      // f6 = "R" x position
+                lwc1    f4, 0x0050(sp)      // f4 = x offset
+                add.s   f6, f6, f4
+                swc1    f6, 0x0058(v0)      // set x position
+                lw      ra, 0x0054(sp)      // restore ra
                 jr      ra
                 nop
 
