@@ -80,14 +80,24 @@ scope AI11 {
         li      t0, guard_timer
         addu    t0, t0, t1
         sb      r0, 0x0000(t0)
+        li      t0, Rem.busy            // reset REM state (6 per port byte arrays)
+        addu    t0, t0, t1
+        sb      r0, 0x0000(t0)
+        sb      r0, 0x0004(t0)
+        sb      r0, 0x0008(t0)
+        sb      r0, 0x000C(t0)
+        sb      r0, 0x0010(t0)
+        sb      r0, 0x0014(t0)
 
         li      t0, flags
         addu    t0, t0, t1              // t0 = address of port's flag
-        lli     t1, LEVEL
-        bne     t2, t1, _store          // if not level 11...
-        sb      r0, 0x0000(t0)          // ...clear flag (delay slot, always runs)
-        lli     t1, OS.TRUE
-        sb      t1, 0x0000(t0)          // set flag
+        sb      r0, 0x0000(t0)          // clear flag
+        addiu   t1, t2, -LEVEL
+        sltiu   t1, t1, 2               // t1 = 1 if level 11 or 12 (REM)
+        beqz    t1, _store
+        nop
+        addiu   t1, t2, -10
+        sb      t1, 0x0000(t0)          // 1 = level 11, 2 = REM
         lli     t2, 10                  // behave as level 10 everywhere else
 
         _store:
@@ -171,6 +181,9 @@ scope AI11 {
         addu    t0, t0, s1
         lbu     t0, 0x0000(t0)
         beqz    t0, _end                // not level 11
+        nop
+        lli     t1, Rem.FLAG
+        beq     t0, t1, _end            // REM dodges with its own logic
         nop
 
         li      s2, guard_timer
@@ -309,6 +322,11 @@ scope AI11 {
         addu    t0, t0, s1
         lbu     t0, 0x0000(t0)
         beqz    t0, _end                // not level 11
+        nop
+        li      t0, Rem.busy
+        addu    t0, t0, s1
+        lbu     t0, 0x0000(t0)
+        bnez    t0, _end                // REM is dodging, taunting, etc.
         nop
         lw      t0, 0x014C(s0)
         bnez    t0, _end                // only act from the ground

@@ -1642,6 +1642,29 @@ scope AI {
     END();
     add_cpu_input_routine(LV11_HOLD)
 
+    // level 12 rolls: shield, then tap the stick
+    REM_ROLL_LEFT:
+    UNPRESS_A(); UNPRESS_B()
+    STICK_Y(0x00, 0)
+    PRESS_Z()
+    STICK_X(0x00, 2)
+    STICK_X(-0x50, 4)
+    STICK_X(0x00, 0)
+    UNPRESS_Z()
+    END();
+    add_cpu_input_routine(REM_ROLL_LEFT)
+
+    REM_ROLL_RIGHT:
+    UNPRESS_A(); UNPRESS_B()
+    STICK_Y(0x00, 0)
+    PRESS_Z()
+    STICK_X(0x00, 2)
+    STICK_X(0x50, 4)
+    STICK_X(0x00, 0)
+    UNPRESS_Z()
+    END();
+    add_cpu_input_routine(REM_ROLL_RIGHT)
+
     LV11_GUARD_END:
     dh 0xA000
     STICK_Y(0x00)
@@ -3937,6 +3960,8 @@ scope AI {
             }
 
             // level 11 reactive shield
+            jal Rem.update_                  // level 12 (REM)
+            nop
             jal AI11.defense_
             nop
 
