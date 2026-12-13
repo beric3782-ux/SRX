@@ -33,6 +33,11 @@ scope CharEnvColor {
         constant CLOAKED(1)
         constant NONE(2)
         constant DARK(3)
+        constant VOID(4)       // pitch black, 50% alpha
+        constant GRAY(5)       // neutral gray environment tint
+        constant CHROME(6)     // silver environment tint
+        constant GOLD(7)       // gold environment tint
+        constant NEON(8)       // cyan environment tint
     }
 
     OS.align(16) // align so console is happy
@@ -1723,8 +1728,42 @@ scope CharEnvColor {
         beql    t9, t3, _return             // if in DARK state, use DARK override value
         addiu   t9, r0, 0x00FF              // t9 = 0x000000FF
 
-        // if we're here, the value is Cloaked, and I don't know how to do that yet!
+        lli     t3, state.VOID
+        beql    t9, t3, _return             // Void uses black with 50% alpha
+        addiu   t9, r0, 0x0080
+
+        lli     t3, state.GRAY
+        beq     t9, t3, _gray
+        nop
+        lli     t3, state.CHROME
+        beq     t9, t3, _chrome
+        nop
+        lli     t3, state.GOLD
+        beq     t9, t3, _gold
+        nop
+        lli     t3, state.NEON
+        beq     t9, t3, _neon
+        nop
+
+        // Existing Cloaked appearance
         addiu   t9, r0, -0x00F0
+        b       _return
+        nop
+
+        _gray:
+        li      t9, 0x808080FF
+        b       _return
+        nop
+        _chrome:
+        li      t9, 0xC0C0C0FF
+        b       _return
+        nop
+        _gold:
+        li      t9, 0xFFD700FF
+        b       _return
+        nop
+        _neon:
+        li      t9, 0x00FFFFFF
 
         _return:
         sw      t9, 0x0000(t4)              // initialize size multiplier
