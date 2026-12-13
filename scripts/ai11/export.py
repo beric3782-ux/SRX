@@ -13,9 +13,17 @@ open(sys.argv[2],'w').write('''// AI11Params.asm - level 11 tuning values (gener
         constant RANGE(1)               // reaction range in units / 8
         constant GUARD_FRAMES(2)        // frames to hold the shield
         constant DI_MODE(3)             // 0 as lv10, 1/2 smash/slide to centre, 3/4 up, 5/6 away, 7 none
+        constant PUNISH_CHANCE(4)       // chance / 256 to punish an opening
+        constant PUNISH_FRAME(5)        // frames into an attack before it counts as missed
+        constant MAX_STARTUP(6)         // slowest move allowed
+        constant PREDICT(7)             // how far to lead the target, 16 = full
+        constant EDGE_CHANCE(8)         // chance / 256 to edge guard
+        constant EDGE_MARGIN(9)         // distance inside the ledge / 8, 0 = only attack
+        constant PUNISH_APPROACH(10)    // run in to punish within this distance / 8, 0 = off
     }
     // weight tables are indexed by CPU input routine id, 32 = 1.0
     params:
-    db '''+', '.join(str(v) for _,v in p['AI11.params'])+'''
+    db '''+', '.join(str(v) for _,v in p['AI11.params'][:4])+'''
+    db '''+', '.join(str(v) for _,v in p['AI11.params'][4:])+'''
     OS.align(4)
 '''+table('ground_weights',p['AI11.ground_weights'])+table('air_weights',p['AI11.air_weights'])+'    OS.align(4)\n')

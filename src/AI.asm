@@ -1611,6 +1611,37 @@ scope AI {
     END();
     add_cpu_input_routine(LV11_GUARD)
 
+    // level 11 edge guard movement
+    LV11_WALK_LEFT:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    STICK_X(-0x28)
+    END();
+    add_cpu_input_routine(LV11_WALK_LEFT)
+
+    LV11_WALK_RIGHT:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    STICK_X(0x28)
+    END();
+    add_cpu_input_routine(LV11_WALK_RIGHT)
+
+    LV11_TURN_LEFT:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    STICK_X(-0x18)
+    END();
+    add_cpu_input_routine(LV11_TURN_LEFT)
+
+    LV11_TURN_RIGHT:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    STICK_X(0x18)
+    END();
+    add_cpu_input_routine(LV11_TURN_RIGHT)
+
+    LV11_HOLD:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    dh 0xA000                       // reset stick x
+    END();
+    add_cpu_input_routine(LV11_HOLD)
+
     LV11_GUARD_END:
     dh 0xA000
     STICK_Y(0x00)
@@ -3578,9 +3609,18 @@ scope AI {
             li at, Character.lv10_ai_behaviour.table
             addu t0, t0, at // t0 = entry
             lw at, 0x0000(t0) // at = characters entry in jump table
-            beqz at, _original // skip if no entry
+            beqz at, _store // skip if no entry
             nop
             or s2, r0, at // use address from custom table
+
+            _store:
+            // remember this fighter's table for level 11 punish / edge guard
+            lbu t9, 0x000D(s0) // t9 = port
+            andi t9, t9, 0x0003
+            sll t9, t9, 2
+            li at, AI11.attack_table
+            addu at, at, t9
+            sw s2, 0x0000(at)
 
             _original:
             beqz t7, _j_2A0 // original line 1: this is for a grounded/aerial check on the following lines
@@ -3898,6 +3938,10 @@ scope AI {
 
             // level 11 reactive shield
             jal AI11.defense_
+            nop
+
+            // level 11 punish / edge guard
+            jal AI11.offense_
             nop
 
             _end:

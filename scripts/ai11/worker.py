@@ -53,6 +53,7 @@ def f(e):
         st['wait']+=1
         if st['wait']>3 and 0 in fs and 1 in fs and e.r32(0x8003B6E4)<30 and e.r8(fs[0]+0x14)==9:
             e.w32(e.r32(0x8003B944),job['seed']); st['n']=1
+            for k in range(16): e.w32(sym['AI11.stats']+4*k,0)
         elif st['wait']>900:
             out.write(json.dumps({'id':job['id'],'error':'no start'})+'\n'); out.flush(); job=None
         return
@@ -64,6 +65,8 @@ def f(e):
         st['deaths'][i]=9-s
     if st['n']>=job['frames']:
         out.write(json.dumps({'id':job['id'],'dmg_taken':st['dmg'],'deaths':st['deaths'],
+          'stats':[[e.r32(sym['AI11.stats']+16*k+4*i) for i in (0,1)] for k in range(4)],
+          'table':[hex(e.r32(sym['AI11.attack_table']+4*i)) for i in (0,1)],
           'lvl':[e.r8(fs[0]+0x13),e.r8(fs[1]+0x13)],'flags':[e.r8(sym['AI11.flags']+i) for i in (0,1)] if 'AI11.flags' in sym else []})+'\n'); out.flush()
         job=None
 e.run(f)

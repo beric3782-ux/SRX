@@ -4,10 +4,18 @@
         constant RANGE(1)               // reaction range in units / 8
         constant GUARD_FRAMES(2)        // frames to hold the shield
         constant DI_MODE(3)             // 0 as lv10, 1/2 smash/slide to centre, 3/4 up, 5/6 away, 7 none
+        constant PUNISH_CHANCE(4)       // chance / 256 to punish an opening
+        constant PUNISH_FRAME(5)        // frames into an attack before it counts as missed
+        constant MAX_STARTUP(6)         // slowest move allowed
+        constant PREDICT(7)             // how far to lead the target, 16 = full
+        constant EDGE_CHANCE(8)         // chance / 256 to edge guard
+        constant EDGE_MARGIN(9)         // distance inside the ledge / 8, 0 = only attack
+        constant PUNISH_APPROACH(10)    // run in to punish within this distance / 8, 0 = off
     }
     // weight tables are indexed by CPU input routine id, 32 = 1.0
     params:
     db 107, 80, 10, 1
+    db 224, 14, 18, 12, 192, 40, 0
     OS.align(4)
     ground_weights:
     db  32,  32,  32,  32,  32,  37,  32,  32,  32,  31,  32,  32,  32,  21,  32,  32    // 0x00
