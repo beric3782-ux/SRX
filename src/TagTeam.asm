@@ -1113,7 +1113,13 @@ scope TagTeam {
         sb      t3, 0x0074(sp)              // player_spawn.shade = shade
         lbu     t7, 0x0012(a1)              // t7 = handicap
         sb      t7, 0x0075(sp)              // player_spawn.handicap = handicap
+        lbu     t7, 0x000D(a1)              // t7 = port
+        li      at, AI11.flags              // level 11 is stored as 10 + flag
+        addu    at, at, t7
+        lbu     at, 0x0000(at)              // at = 1 if level 11
         lbu     t7, 0x0013(a1)              // t7 = cp_level
+        bnezl   at, pc() + 8
+        lli     t7, AI11.LEVEL
         sb      t7, 0x0076(sp)              // player_spawn.cp_level = cp_level
         sb      s0, 0x0077(sp)              // player_spawn.stock_count = stock_count
         lli     t7, 0x00C0                  // player_spawn.is_skip_shadow_setup = TRUE and player_spawn.is_skip_entry = TRUE

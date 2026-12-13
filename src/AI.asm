@@ -1602,6 +1602,53 @@ scope AI {
     END();
     add_cpu_input_routine(SHORT_HOP_TOWARDS)
 
+    // level 11 shield and release
+    LV11_GUARD:
+    UNPRESS_A(); UNPRESS_B()
+    dh 0xA000                       // reset stick x
+    STICK_Y(0x00)
+    PRESS_Z()
+    END();
+    add_cpu_input_routine(LV11_GUARD)
+
+    // level 11 edge guard movement
+    LV11_WALK_LEFT:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    STICK_X(-0x28)
+    END();
+    add_cpu_input_routine(LV11_WALK_LEFT)
+
+    LV11_WALK_RIGHT:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    STICK_X(0x28)
+    END();
+    add_cpu_input_routine(LV11_WALK_RIGHT)
+
+    LV11_TURN_LEFT:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    STICK_X(-0x18)
+    END();
+    add_cpu_input_routine(LV11_TURN_LEFT)
+
+    LV11_TURN_RIGHT:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    STICK_X(0x18)
+    END();
+    add_cpu_input_routine(LV11_TURN_RIGHT)
+
+    LV11_HOLD:
+    UNPRESS_A(); UNPRESS_B(); UNPRESS_Z(); STICK_Y(0x00)
+    dh 0xA000                       // reset stick x
+    END();
+    add_cpu_input_routine(LV11_HOLD)
+
+    LV11_GUARD_END:
+    dh 0xA000
+    STICK_Y(0x00)
+    UNPRESS_Z()
+    END();
+    add_cpu_input_routine(LV11_GUARD_END)
+
     SHORT_HOP_AWAY:
     UNPRESS_Z(); UNPRESS_A(); UNPRESS_B(); STICK_Y(0);
     CUSTOM(1)                       // press C
@@ -3562,9 +3609,18 @@ scope AI {
             li at, Character.lv10_ai_behaviour.table
             addu t0, t0, at // t0 = entry
             lw at, 0x0000(t0) // at = characters entry in jump table
-            beqz at, _original // skip if no entry
+            beqz at, _store // skip if no entry
             nop
             or s2, r0, at // use address from custom table
+
+            _store:
+            // remember this fighter's table for level 11 punish / edge guard
+            lbu t9, 0x000D(s0) // t9 = port
+            andi t9, t9, 0x0003
+            sll t9, t9, 2
+            li at, AI11.attack_table
+            addu at, at, t9
+            sw s2, 0x0000(at)
 
             _original:
             beqz t7, _j_2A0 // original line 1: this is for a grounded/aerial check on the following lines
@@ -3879,6 +3935,14 @@ scope AI {
 
                 _end:
             }
+
+            // level 11 reactive shield
+            jal AI11.defense_
+            nop
+
+            // level 11 punish / edge guard
+            jal AI11.offense_
+            nop
 
             _end:
             j _return
@@ -5921,7 +5985,7 @@ scope AI {
                 li at, Character.cpu_attack_weight.table
                 addu t0, t0, at // t0 = entry
                 lw t0, 0x0(t0) // load characters entry in table
-                beqz t0, _custom_weight_table_end // skip if no entry
+                beqz t0, _level_11 // skip if no entry
                 nop
                 addu at, sp, a0 // at = chance address
                 lwc1 f2, 0xBC+0x10(at) // f2 = current value for detect_ranges_x (chance of using this move)
@@ -5929,6 +5993,38 @@ scope AI {
                 nop
                 addu t0, sp, a0 // t0 = chance address
                 swc1 f2, 0xBC+0x10(t0) // save new chance
+
+                _level_11:
+                // level 11 move preferences: weight * table[input] / 32
+                li t0, AI11.flags
+                lbu t1, 0x000D(s0) // t1 = port
+                andi t1, t1, 0x0003
+                addu t0, t0, t1
+                lbu t0, 0x0000(t0)
+                beqz t0, _custom_weight_table_end // not level 11
+                nop
+                lw t1, 0x0000(s2) // t1 = input id
+                sltiu at, t1, AI11.NUM_INPUTS
+                beqz at, _custom_weight_table_end
+                nop
+                li t0, AI11.ground_weights
+                lw t2, 0x014C(s0) // t2 = 0 if grounded
+                beqz t2, _apply
+                nop
+                li t0, AI11.air_weights
+                _apply:
+                addu t0, t0, t1
+                lbu t0, 0x0000(t0) // t0 = weight (32 = 1.0)
+                mtc1 t0, f4
+                cvt.s.w f4, f4
+                lui t0, 0x3D00 // 1/32
+                mtc1 t0, f2
+                mul.s f4, f4, f2
+                addu t0, sp, a0 // t0 = chance address
+                lwc1 f2, 0xBC+0x10(t0)
+                mul.s f2, f2, f4
+                swc1 f2, 0xBC+0x10(t0)
+
                 _custom_weight_table_end:
 
                 lw ra, 0x4(sp) // ~
@@ -6693,6 +6789,8 @@ scope AI {
             sb      v0, 0x0013(sp)                  // save to cpu_di_parameters
 
             _skip_random_level_10:
+            jal     AI11.di_option_                 // level 11 may override v0 (a1 = fighter struct)
+            nop
             beqzl   v0, _end                        // if 0, then don't DI
             lw      at, 0x0018(sp)                  // restore at
 
@@ -6831,7 +6929,7 @@ scope AI {
                 beqzl   t0, _end           // if Human, then this is Handicap
                 lli     t0, 0x0028         // t0 = 40 = max Handicap value
 
-                lli     t0, 0x000A         // t0 = 10 = max CPU Level value
+                lli     t0, 0x000B         // t0 = 11 = max CPU Level value
 
                 _end:
                 jr      ra
@@ -6864,7 +6962,7 @@ scope AI {
                 beqzl   t7, _end           // if Human, then this is Handicap
                 lli     at, 0x0028         // at = 40 = max Handicap value
 
-                lli     at, 0x000A         // at = 10 = max CPU Level value
+                lli     at, 0x000B         // at = 11 = max CPU Level value
 
                 _end:
                 jr      ra
@@ -6894,14 +6992,16 @@ scope AI {
                 lw      at, 0x0028(sp)      // at = CSS panel struct
                 lw      at, 0x0084(at)      // at = type (0 = HMN, 1 = CPU)
                 beqz    at, _handicap       // if Human, then this is Handicap
-                lli     at, 0x000A          // at = 10
-                beql    t6, at, pc() + 8    // if level 10...
+                addiu   at, t6, -0x000A     // at = 0 or 1 if level 10 or 11
+                sltiu   at, at, 0x0002
+                bnel    at, r0, pc() + 8    // if level 10 or 11...
                 lw      t9, 0x003C(sp)      // ...then set the offset to be for "1"
                 _render_number_return:
                 jr      ra
                 lw      a0, 0x0034(sp)      // original line 2 - a0 = CPU level object
 
                 _handicap:
+                lli     at, 0x000A          // at = 10
                 slt     at, t6, at          // at = 1 if less than 10
                 bnez    at, _render_number_return // if less than 10, just render the number
                 addiu   t0, t6, -0x000A     // t0 = index in handicap.table
@@ -7013,13 +7113,17 @@ scope AI {
 
                 _render_0:
                 lw      t6, 0x002C(sp)      // t6 = CPU level
-                lli     at, 0x000A          // at = 10
-                bne     t6, at, _end        // if not level 10, skip
+                addiu   at, t6, -0x000A     // at = 0 or 1 if level 10 or 11
+                sltiu   at, at, 0x0002
+                beqz    at, _end            // if not a two digit level, skip
                 lw      a0, 0x0034(sp)      // a0 = CPU level object
 
                 lui     t1, 0x8014
                 lw      t1, 0xC4A4(t1)      // t1 = file 0x0 address
                 lw      t9, 0x0038(sp)      // t9 = 0 image footer offset
+                lli     at, 0x000B          // at = 11
+                beql    t6, at, pc() + 8    // second digit of 11 is another "1"
+                lw      t9, 0x003C(sp)      // t9 = "1" image footer offset
                 sw      ra, 0x005C(sp)      // save ra
                 jal     Render.TEXTURE_INIT_
                 addu    a1, t9, t1          // a1 = texture address

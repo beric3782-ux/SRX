@@ -1,0 +1,89 @@
+diff --git a/src/api/api_export.ver b/src/api/api_export.ver
+index 289adf2..8861ca1 100644
+--- a/src/api/api_export.ver
++++ b/src/api/api_export.ver
+@@ -49,6 +49,7 @@ DebugGetCPUDataPtr;
+ DebugGetState;
+ DebugMemGetMemInfo;
+ DebugMemGetPointer;
++harness_keys;
+ DebugMemGetRecompInfo;
+ DebugMemRead16;
+ DebugMemRead32;
+diff --git a/src/plugin/dummy_input.c b/src/plugin/dummy_input.c
+index cdcf86c..7e992ec 100644
+--- a/src/plugin/dummy_input.c
++++ b/src/plugin/dummy_input.c
+@@ -26,6 +26,10 @@
+ #include "dummy_input.h"
+ #include "plugin.h"
+ 
++/* harness: buttons for each port, written by the test driver */
++EXPORT unsigned int harness_keys[4];
++
++
+ m64p_error dummyinput_PluginGetVersion(m64p_plugin_type *PluginType, int *PluginVersion,
+                                        int *APIVersion, const char **PluginNamePtr, int *Capabilities)
+ {
+@@ -49,12 +53,12 @@ m64p_error dummyinput_PluginGetVersion(m64p_plugin_type *PluginType, int *Plugin
+ 
+ void dummyinput_InitiateControllers (CONTROL_INFO ControlInfo)
+ {
+-    ControlInfo.Controls[0].Present = 1;
++    int i; for (i = 0; i < 4; i++) ControlInfo.Controls[i].Present = 1;
+ }
+ 
+ void dummyinput_GetKeys(int Control, BUTTONS * Keys )
+ {
+-    Keys->Value = 0x0000;
++    Keys->Value = harness_keys[Control & 3];
+ }
+ 
+ void dummyinput_ControllerCommand(int Control, unsigned char *Command)
+diff --git a/src/plugin/dummy_video.c b/src/plugin/dummy_video.c
+index d2b8bc4..15cf703 100644
+--- a/src/plugin/dummy_video.c
++++ b/src/plugin/dummy_video.c
+@@ -24,6 +24,9 @@
+ 
+ #include "api/m64p_types.h"
+ #include "dummy_video.h"
++#include "device/device.h"
++#include "device/rcp/mi/mi_controller.h"
++#include "main/main.h"
+ #include "plugin.h"
+ 
+ m64p_error dummyvideo_PluginGetVersion(m64p_plugin_type *PluginType, int *PluginVersion,
+@@ -52,8 +55,11 @@ void dummyvideo_ChangeWindow (void)
+ 
+ }
+ 
++static GFX_INFO harness_gfx;
++
+ int dummyvideo_InitiateGFX (GFX_INFO Gfx_Info)
+ {
++    harness_gfx = Gfx_Info;
+     return 1;
+ }
+ 
+@@ -63,7 +69,7 @@ void dummyvideo_MoveScreen (int xpos, int ypos)
+ 
+ void dummyvideo_ProcessDList(void)
+ {
+-
++    g_dev.mi.regs[MI_INTR_REG] |= MI_INTR_DP; /* DP interrupt: pretend the frame was drawn */
+ }
+ 
+ void dummyvideo_ProcessRDPList(void)
+diff --git a/src/plugin/plugin.c b/src/plugin/plugin.c
+index 86e119f..a050300 100644
+--- a/src/plugin/plugin.c
++++ b/src/plugin/plugin.c
+@@ -561,6 +561,7 @@ m64p_error plugin_start(m64p_plugin_type type)
+     switch(type)
+     {
+         case M64PLUGIN_RSP:
++            plugin_start_input(); /* harness: start the built-in input stub too */
+             return plugin_start_rsp();
+         case M64PLUGIN_GFX:
+             return plugin_start_gfx();
