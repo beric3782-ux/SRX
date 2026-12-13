@@ -1,12 +1,12 @@
 import subprocess, json, os, threading, queue
 HERE=os.path.dirname(os.path.abspath(__file__))
 class Pool:
-    def __init__(self,n=os.cpu_count(),rom=os.environ.get('SRX_ROM','train.z64'),syms=os.environ.get('SRX_SYMS','../../logfile.log')):
-        self.a=(rom,syms); self.q=queue.Queue(); self.res={}; self.cv=threading.Condition()
+    def __init__(self,n=os.cpu_count(),rom=os.environ.get('SRX_ROM','train.z64'),syms=os.environ.get('SRX_SYMS','../../logfile.log'),tag=''):
+        self.a=(rom,syms); self.tag=tag; self.q=queue.Queue(); self.res={}; self.cv=threading.Condition()
         for i in range(n): threading.Thread(target=self._drive,args=(i,),daemon=True).start()
     def _spawn(self,i):
         r,w=os.pipe()
-        p=subprocess.Popen(['python3','-u',os.path.join(HERE,'worker.py'),*self.a,os.path.abspath(f'run{i}')],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+        p=subprocess.Popen(['python3','-u',os.path.join(HERE,'worker.py'),*self.a,os.path.abspath(f'run{self.tag}{i}')],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
             pass_fds=(w,),env=dict(os.environ,OUTFD=str(w)),text=True)
         os.close(w); return p,os.fdopen(r)
     def _drive(self,i):

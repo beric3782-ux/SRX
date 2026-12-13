@@ -15,7 +15,7 @@
     // weight tables are indexed by CPU input routine id, 32 = 1.0
     params:
     db 107, 80, 10, 1
-    db 224, 14, 18, 12, 192, 40, 0
+    db 254, 15, 18, 16, 248, 0, 61
     OS.align(4)
     ground_weights:
     db  32,  32,  32,  32,  32,  37,  32,  32,  32,  31,  32,  32,  32,  21,  32,  32    // 0x00

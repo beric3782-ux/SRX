@@ -6,6 +6,8 @@ from train_common import decode
 P=Pool()
 t=json.load(open('ckpt.json'))['hist']
 final=decode([statistics.fmean(h[d] for h in t[-3:]) for d in range(len(t[0]))])   # average of last 3 generations
+try: final=dict(json.load(open('genome.json')),**final)     # keep the punish / edge guard numbers
+except FileNotFoundError: pass
 json.dump(final,open('genome.json','w'),indent=1)
 C={'trained':final,'untrained':neutral()}
 res={n:[] for n in C}
