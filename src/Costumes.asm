@@ -707,12 +707,70 @@ scope Costumes {
         lb      t2, 0x0011(at)              // t2 = current shade_id
 
         _go_to_function:
+        andi    at, a1, 0x0001              // at = 1 if left or right was pressed
+        beqz    at, _call_function
+        nop
+        li      at, 0x80137F3C              // at = ra for vs
+        bne     at, ra, _call_function
+        lui     at, 0x8014
+        lw      at, 0xBDA8(at)              // at = 1 for Team Battle
+        bnez    at, _teams_metal
+        nop
+
+        _call_function:
         jr      t0                          // go to function
         lw      v0, 0x004C(s0)              // v0 = current costume_id
 
+        // In team battles the colour is the team's, so left and right switch the metal skin (see
+        // Metal.asm) on and off. For Sonic they also swap models, so both can be chosen in metal.
+        _teams_metal:
+        lw      v0, 0x004C(s0)              // v0 = current costume_id (unchanged)
+        lw      a0, 0x0008(s0)              // a0 = player object
+        lw      a0, 0x0084(a0)              // a0 = player struct
+        lbu     a2, 0x000D(a0)              // a2 = port
+        lw      a0, 0x0008(a0)              // a0 = char_id
+        lli     at, Character.id.SONIC
+        bne     a0, at, _teams_toggle
+        nop
+        li      at, Sonic.classic_table
+        addu    at, at, a2
+        lbu     at, 0x0000(at)              // at = 1 if currently classic Sonic
+        beqz    at, _end                    // modern: only swap to classic
+        nop
+        _teams_toggle:
+        li      at, Metal.selected
+        addu    a2, at, a2                  // a2 = address of this port's metal byte
+        addiu   a0, a0, 0x0001              // a0 = value meaning "wearing metal"
+        lbu     at, 0x0000(a2)
+        beql    at, a0, pc() + 8            // if already wearing it, take it off
+        lli     a0, 0x0000
+        b       _end
+        sb      a0, 0x0000(a2)
+
         // change costume
+        // The metal skin (see Metal.asm) is an extra step between the last colour and the first.
         _right:
         or      t2, r0, r0                  // reset shade
+        lw      a0, 0x0008(s0)              // a0 = player object
+        lw      a0, 0x0084(a0)              // a0 = player struct
+        lbu     a2, 0x000D(a0)              // a2 = port
+        li      at, Metal.selected
+        addu    a2, at, a2                  // a2 = address of this port's metal byte
+        lw      a0, 0x0008(a0)              // a0 = char_id
+        addiu   a0, a0, 0x0001              // a0 = value meaning "wearing metal"
+        lbu     at, 0x0000(a2)
+        bne     at, a0, _right_not_metal
+        nop
+        sb      r0, 0x0000(a2)              // step off metal onto the first colour
+        b       _end
+        or      v0, r0, r0
+        _right_not_metal:
+        bne     v0, t4, _right_colour       // if not on the last colour, continue as usual
+        nop
+        sb      a0, 0x0000(a2)              // put the metal skin on
+        b       _end
+        lli     t3, 0x0100                  // t3 = 0x100: stepped onto metal
+        _right_colour:
         beql    v0, t1, pc() + 8            // if costume is the original max costume ID, add skipped costumes
         addu    v0, v0, t3                  // v0 = costume ID of last costume before first extra costume, if it exists
         sltu    at, v0, t4                  // at = 1 if not the last valid costume
@@ -723,6 +781,29 @@ scope Costumes {
         or      v0, r0, r0                  // else, v0 = 0
 
         _left:
+        lw      a0, 0x0008(s0)              // a0 = player object
+        lw      a0, 0x0084(a0)              // a0 = player struct
+        lbu     a2, 0x000D(a0)              // a2 = port
+        li      at, Metal.selected
+        addu    a2, at, a2                  // a2 = address of this port's metal byte
+        lw      a0, 0x0008(a0)              // a0 = char_id
+        addiu   a0, a0, 0x0001              // a0 = value meaning "wearing metal"
+        lbu     at, 0x0000(a2)
+        bne     at, a0, _left_not_metal
+        nop
+        sb      r0, 0x0000(a2)              // step off metal onto the last colour
+        or      v0, t4, r0
+        or      t2, r0, r0                  // reset shade
+        b       _end
+        lli     t3, 0x0200                  // t3 = 0x200: stepped left off metal
+        _left_not_metal:
+        bnez    v0, _left_colour            // if not on the first colour, continue as usual
+        nop
+        sb      a0, 0x0000(a2)              // put the metal skin on
+        or      t2, r0, r0                  // reset shade
+        b       _end
+        lli     t3, 0x0100                  // t3 = 0x100: stepped onto metal
+        _left_colour:
         addu    t2, t1, t3                  // t2 = costume_id of last original costume
         addiu   t2, t2, 0x0001              // t2 = costume_id of first extra costume, if it exists
         beql    v0, t2, pc() + 8            // if this is the first added costume, remove skipped costumes
@@ -772,6 +853,13 @@ scope Costumes {
         andi    t0, at, 0x0001              // t0 = 0 if up/down, 1 if right/left
         beqz    t0, _determine_screen       // if shade was changed, skip
         andi    t0, at, 0b0010              // t0 = 0 if right, 1 if left
+
+        // Metal skin: stepping onto it keeps the model, stepping left off it counts as a wrap
+        lli     at, 0x0100
+        beq     t3, at, _determine_screen
+        lli     at, 0x0200
+        beql    t3, at, _sonic
+        lw      a0, 0x0084(a0)              // a0 = player struct
 
         // If VS teams, we always need to change model.
         // Otherwise, we change if:
